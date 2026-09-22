@@ -50,7 +50,7 @@ Step 2: create an environment::
 
     $ conda create -n pyclmuapp python=3.9
     $ conda activate pyclmuapp
-    $ conda install -c conda-forge numpy pandas xarray haversine netcdf4 nc-time-axis
+    $ conda install -c conda-forge numpy pandas xarray haversine netcdf4 nc-time-axis earthengine-api cdsapi
 
 Step 3: install from source:: 
 
