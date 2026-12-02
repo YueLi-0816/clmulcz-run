@@ -22,3 +22,11 @@ The corrected per-point input flow has **not** been run. No point-specific input
 ## Clean first-run state
 
 The point-specific ERA5-Land file and the full `work/` tree were removed. Only reusable CLM maps, U-Surf layers, templates, and the six required ancillary files remain under `raw_data/`. Scripts and reference documentation are retained. No point has been prepared and no simulation case currently exists.
+
+## LCZ-enabled Central London case (2026-12-01)
+
+- Added a separate preparation, model-run, and plotting path documented in `LCZ_WORKFLOW.md`.
+- Case `clmu-central-london-lcz-20120101-image-1.1.1-arm64` completed on `uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.1.1` (`linux/arm64`, digest `sha256:78faa970c3065ca0f78ba615a65dbd33c2f0081b40d500ba6f32921ab2429bf5`).
+- `use_lcz=.true.` was confirmed in generated `CaseDocs/lnd_in`; the generated h1 history contains TSA, HIA, SWBGT, WBT, and HUMIDEX on the `landunit` dimension and retains distinct LCZ landunits.
+- The selected coarse cell is `51.3612565 N, 0.0 E`, about 18.5 km from the requested point. Its 10 LCZ percentages are recorded in `work/clmu-central-london-lcz-20120101-image-1.1.1-arm64/clmuapp/usp/lcz_params.json`.
+- Model output and plots are under `work/clmu-central-london-lcz-20120101-image-1.1.1-arm64/Archive/`; see `LCZ_WORKFLOW.md` for exact paths and the CTSM 5.3-to-5.1 crop-slot compatibility approximation.

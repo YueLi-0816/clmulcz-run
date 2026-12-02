@@ -33,3 +33,7 @@ Change the coordinate and period variables to the point selected on the map. Kee
 ## Existing case status
 
 `clmu-central-london-20120101-20261126-hubtest` was an earlier image smoke test. It used `c120601` without the old website's U-Surf overlay. Its case files, point-specific inputs, logs, and outputs have been deleted; only this historical note remains. The project is reset for a first run using `c170724` and the 13 local U-Surf layers. See [PREPARATION_STATUS.md](PREPARATION_STATUS.md).
+
+## LCZ-enabled simulation
+
+The separate LCZ path uses the ten-class LCZ surface and `tbuildmax` datasets, sets `use_lcz=.true.`, and records per-LCZ history output. See [LCZ_WORKFLOW.md](LCZ_WORKFLOW.md) for the point mapping, data caveats, commands, and first completed Central London run. Use `prepare_lcz_inputs.sh` followed by `run_lcz_single_point.sh`; the non-LCZ scripts remain separate.

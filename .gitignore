@@ -2,3 +2,4 @@ __pycache__/
 *.py[cod]
 raw_data/*/
 work/*/
+.DS_Store
