@@ -26,7 +26,16 @@ trap sync_run_root_back EXIT
 INPUT_DIR="${RUN_ROOT}/clmuapp/usp"
 ANCILLARY_DIR="${SCRIPT_DIR}/raw_data/ancillary/ctsm5.1/inputdata"
 IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.1}"
-IMAGE_PLATFORM="${MODEL_PLATFORM:-$(docker info --format '{{.OSType}}/{{.Architecture}}')}"
+if [[ -n "${MODEL_PLATFORM:-}" ]]; then
+  IMAGE_PLATFORM="$MODEL_PLATFORM"
+else
+  NATIVE_PLATFORM="$(docker info --format '{{.OSType}}/{{.Architecture}}')"
+  case "$NATIVE_PLATFORM" in
+    linux/aarch64|linux/arm64) IMAGE_PLATFORM=linux/arm64 ;;
+    linux/x86_64|linux/amd64) IMAGE_PLATFORM=linux/amd64 ;;
+    *) IMAGE_PLATFORM="$NATIVE_PLATFORM" ;;
+  esac
+fi
 CONTAINER_PYTHON=/opt/clmu/bin/python
 SIM_STARTDATE="${SIM_STARTDATE:?Set SIM_STARTDATE to the requested date}"
 DURATION="${DURATION:?Set DURATION in days}"
@@ -166,6 +175,7 @@ done
 shopt -u nullglob
 cat > user_nl_clm <<EOF
 fsurdat="${INPUT_ROOT}/surfdata.nc"
+use_lcz=.false.
 hist_avgflag_pertape="A"
 hist_nhtfrq=1
 hist_mfilt=1000000

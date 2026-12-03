@@ -52,6 +52,8 @@ if [[ -s "$CDS_CONFIG" ]]; then
   MOUNTS+=(--mount "type=bind,src=${CDS_CONFIG},dst=/root/.cdsapirc,readonly")
 fi
 docker pull --platform "$PLATFORM" "$IMAGE"
+# A reused case name must not leave inputs from an earlier point or period.
+find "$OUTPUT" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 docker run --rm --platform "$PLATFORM" \
   "${MOUNTS[@]}" \
   --env HOME=/root --env MPLBACKEND=Agg \

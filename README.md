@@ -12,6 +12,48 @@ This folder contains the visible Bash/Python-script workflow. It does not import
 
 The old field-by-field source map and every reusable file's URL/name/local path are in [INPUT_DATA_REFERENCE.md](INPUT_DATA_REFERENCE.md). CDS credentials are read from `CDSAPI_RC` or `~/.cdsapirc` for the point-specific ERA5 request.
 
+## Quick start: `run_point_simulation.sh`
+
+Use this wrapper to prepare inputs and run one selected point simulation. It performs the preparation step first, then launches the matching model run. Set `LCZ=1` for LCZ mode or `LCZ=0` for non-LCZ mode; one invocation runs only the selected mode.
+
+```bash
+cd /Users/user/Library/CloudStorage/OneDrive-TheUniversityofManchester/UofM/03CESM/AWS/clmulcz-model-run-prep
+
+POINT_LAT=51.551981460883 \
+POINT_LON=-0.111931618044 \
+START_DATE=2012-06-01 \
+DURATION=15 \
+LCZ=1 \
+bash ./run_point_simulation.sh
+```
+
+These five variables are required:
+
+- `POINT_LAT` and `POINT_LON`: the selected point in decimal degrees.
+- `START_DATE`: requested simulation start date in `YYYY-MM-DD` format.
+- `DURATION`: simulation length in days.
+- `LCZ`: `1` enables LCZ; `0` disables it.
+
+Optional overrides can be set before the required variables:
+
+- `CASE_NAME`: a base name. The wrapper adds `-lcz` or `-nonlcz` for the selected mode. If omitted, it creates a name from the coordinates and start date.
+- `MODEL_IMAGE`: defaults to `uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.1.1`.
+- `MODEL_PLATFORM`: defaults to automatic selection based on the Docker engine. Set it to `linux/arm64` or `linux/amd64` to choose explicitly.
+
+For example, to run the same point on AMD64 with a custom case-name base:
+
+```bash
+CASE_NAME=holloway-june MODEL_PLATFORM=linux/amd64 \
+POINT_LAT=51.551981460883 \
+POINT_LON=-0.111931618044 \
+START_DATE=2012-06-01 \
+DURATION=15 \
+LCZ=1 \
+bash ./run_point_simulation.sh
+```
+
+The wrapper calls `prepare_inputs.sh` and `run_single_point.sh` when `LCZ=0`; for `LCZ=1`, it calls `prepare_lcz_inputs.sh` and `run_lcz_single_point.sh`. The individual scripts remain available when the preparation and simulation steps need to be run separately.
+
 ## Example
 
 After the reusable data listed in `INPUT_DATA_REFERENCE.md` are present, use the same case name and matching point/date settings for both commands:

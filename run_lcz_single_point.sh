@@ -53,17 +53,23 @@ sync_back() {
 }
 trap sync_back EXIT
 
-mkdir -p "$RUN_ROOT/CaseOutputs" "$RUN_ROOT/Archive" "$RUN_ROOT/scripts" "$RUN_ROOT/logs" "$RUN_ROOT/clmuapp/lcz"
+mkdir -p "$RUN_ROOT/CaseOutputs" "$RUN_ROOT/Archive" "$RUN_ROOT/scripts" "$RUN_ROOT/logs"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 LOG="$RUN_ROOT/logs/${CASE_NAME}_${STAMP}.log"
-RUN_STARTDATE="$(docker run --rm -i --platform "$PLATFORM" --entrypoint "$CONTAINER_PYTHON" "$IMAGE" - \
-  "$SIM_STARTDATE" "$DURATION" <<'PY'
+RUN_VALUES="$(docker run --rm -i --platform "$PLATFORM" --entrypoint "$CONTAINER_PYTHON" "$IMAGE" - \
+  "$SIM_STARTDATE" "$DURATION" "$POINT_LAT" "$POINT_LON" <<'PY'
 from datetime import date, timedelta
 import sys
-start=date.fromisoformat(sys.argv[1]); duration=int(sys.argv[2])
-print((start-timedelta(days=1)).isoformat())
+start = date.fromisoformat(sys.argv[1])
+duration = int(sys.argv[2])
+lat, lon = float(sys.argv[3]), float(sys.argv[4])
+run_start = start - timedelta(days=1)
+end = start + timedelta(days=duration)
+era5_name = f'era5_land_timeseries_{round(lat, 1)}_{round(lon, 1)}_{run_start.isoformat()}_{end.isoformat()}.nc'
+print(f'{run_start.isoformat()}\t{era5_name}')
 PY
 )"
+IFS=$'\t' read -r RUN_STARTDATE ERA5_BASENAME <<< "$RUN_VALUES"
 STOP_N=$((DURATION + 1))
 POINT_LON_360="$(awk -v x="$POINT_LON" 'BEGIN { if (x < 0) x += 360; printf "%.10f", x }')"
 
@@ -79,7 +85,7 @@ docker run --rm --ulimit core=-1 --platform "$PLATFORM" \
   --mount "type=bind,src=${RUN_ROOT}/scripts,dst=/p/scripts" \
   --mount "type=bind,src=${RUN_ROOT}/clmuapp,dst=/p/clmuapp" \
   --mount "type=bind,src=${SCRIPT_DIR}/SourceMods,dst=/p/clmuapp/SourceMods,readonly" \
-  --mount "type=bind,src=${TBUILDMAX},dst=/p/clmuapp/lcz/tbuildmax_lcz.nc,readonly" \
+  --mount "type=bind,src=${TBUILDMAX},dst=/p/tbuildmax_lcz.nc,readonly" \
   --env CASE_NAME="$CASE_NAME" --env RUN_TIMESTAMP="$STAMP" \
   --env SIM_STARTDATE="$SIM_STARTDATE" --env RUN_STARTDATE="$RUN_STARTDATE" \
   --env STOP_N="$STOP_N" --env POINT_LAT="$POINT_LAT" --env POINT_LON="$POINT_LON_360" \
@@ -144,7 +150,7 @@ urban_hac=${SQ}ON_WASTEHEAT${SQ}
  stream_year_last_urbantv=2028
  model_year_align_urbantv=1980
  urbantvmapalgo=${SQ}nn${SQ}
- stream_fldFileName_urbantv=${SQ}/p/clmuapp/lcz/tbuildmax_lcz.nc${SQ}
+ stream_fldFileName_urbantv=${SQ}/p/tbuildmax_lcz.nc${SQ}
  urbantv_tintalgo=${SQ}linear${SQ}
 /
 EOF
@@ -193,17 +199,76 @@ if tail -n 30 CaseStatus | grep -q "case.run error"; then
 fi
 ' 2>&1 | tee "$LOG"
 
-mkdir -p "$RUN_ROOT/Archive/lnd/hist" "$RUN_ROOT/Archive/logs" "$RUN_ROOT/Archive/rest/$STAMP"
-while IFS= read -r -d '' src; do
-  name="$(basename "$src")"
-  name="${name#${CASE_NAME}.}"
-  name="${name%.nc}.run-${STAMP}.nc"
-  mv "$src" "$RUN_ROOT/Archive/lnd/hist/$name"
-done < <(find "$RUN_ROOT/Archive/$STAMP" -type f -name "${CASE_NAME}.clm2.h*.nc" -print0 2>/dev/null || true)
+# Archive the run outputs, renaming files to remove the case name prefix and add a run timestamp.
+docker run --rm -i --platform "$PLATFORM" \
+  --mount "type=bind,src=${RUN_ROOT},dst=/work" \
+  --entrypoint "$CONTAINER_PYTHON" "$IMAGE" - \
+  /work/Archive "/work/Archive/${STAMP}" "$CASE_NAME" "$STAMP" <<'PYRENAME'
+from pathlib import Path
+import sys
+
+archive, stamped, case, run_timestamp = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
+history_dir = archive / 'lnd' / 'hist'
+logs_dir = archive / 'logs'
+restart_dir = archive / 'rest' / run_timestamp
+stamped_history = stamped / 'lnd' / 'hist'
+stamped_logs = stamped / 'logs'
+stamped_restarts = stamped / 'rest'
+history_dir.mkdir(parents=True, exist_ok=True)
+logs_dir.mkdir(parents=True, exist_ok=True)
+restart_dir.mkdir(parents=True, exist_ok=True)
+
+for path in list(stamped.rglob('*')):
+    if not path.is_file():
+        continue
+    clean_name = path.name[len(case) + 1:] if path.name.startswith(case + '.') else path.name
+    if path.parent == stamped_history and clean_name.startswith(('clm2.h0.', 'clm2.h1.')) and clean_name.endswith('.nc'):
+        clean_name = clean_name[:-3] + f'.run-{run_timestamp}.nc'
+    if clean_name != path.name:
+        path.rename(path.with_name(clean_name))
+for pointer in stamped.rglob('rpointer.*'):
+    if pointer.is_file():
+        pointer.write_text(pointer.read_text(errors='replace').replace(case + '.', ''))
+
+for source_dir, destination_dir in ((stamped_history, history_dir), (stamped_logs, logs_dir)):
+    if source_dir.exists():
+        for source in source_dir.iterdir():
+            destination = destination_dir / source.name
+            if destination.exists():
+                raise FileExistsError(f'Will not overwrite archived output: {destination}')
+            source.rename(destination)
+if stamped_restarts.exists():
+    for source in list(stamped_restarts.rglob('*')):
+        if not source.is_file():
+            continue
+        relative = source.relative_to(stamped_restarts)
+        clean_name = relative.name[len(case) + 1:] if relative.name.startswith(case + '.') else relative.name
+        destination = restart_dir / relative.parent / clean_name
+        if destination.exists():
+            raise FileExistsError(f'Will not overwrite restart archive: {destination}')
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        source.rename(destination)
+for directory in sorted((p for p in stamped.rglob('*') if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+    try:
+        directory.rmdir()
+    except OSError:
+        pass
+try:
+    stamped.rmdir()
+except OSError:
+    pass
+PYRENAME
+
 HISTORY="$(find "$RUN_ROOT/Archive/lnd/hist" -maxdepth 1 -type f -name 'clm2.h1.*.nc' | sort | tail -n 1)"
 [[ -n "$HISTORY" ]] || { echo 'No landunit history output (clm2.h1) found.' >&2; exit 1; }
 
-ERA5_FILE="$(find "$RAW_DIR/era5_data" -maxdepth 1 -type f -name 'era5_land_timeseries_*.nc' | sort | tail -n 1)"
+ERA5_FILE="${RAW_DIR}/era5_data/${ERA5_BASENAME}"
+if [[ ! -s "$ERA5_FILE" ]]; then
+  printf 'Expected ERA5-Land file for this point and period is missing: %s\nRun prepare_lcz_inputs.sh first.\n' \
+    "$ERA5_FILE" >&2
+  exit 1
+fi
+printf 'Plot comparison ERA5 file: %s\n' "$ERA5_FILE"
 PLOT_DIR="$RUN_ROOT/Archive/plots/$STAMP"
 mkdir -p "$PLOT_DIR"
 docker run --rm --platform "$PLATFORM" \

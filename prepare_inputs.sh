@@ -9,7 +9,16 @@ START_DATE="${START_DATE:?Set START_DATE to the requested simulation start date}
 DURATION="${DURATION:?Set DURATION in days}"
 CASE_NAME="${CASE_NAME:?Use the same CASE_NAME for preparation and simulation}"
 IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.1}"
-IMAGE_PLATFORM="${MODEL_PLATFORM:-$(docker info --format '{{.OSType}}/{{.Architecture}}')}"
+if [[ -n "${MODEL_PLATFORM:-}" ]]; then
+  IMAGE_PLATFORM="$MODEL_PLATFORM"
+else
+  NATIVE_PLATFORM="$(docker info --format '{{.OSType}}/{{.Architecture}}')"
+  case "$NATIVE_PLATFORM" in
+    linux/aarch64|linux/arm64) IMAGE_PLATFORM=linux/arm64 ;;
+    linux/x86_64|linux/amd64) IMAGE_PLATFORM=linux/amd64 ;;
+    *) IMAGE_PLATFORM="$NATIVE_PLATFORM" ;;
+  esac
+fi
 
 RAW_DIR="${SCRIPT_DIR}/raw_data"
 ERA5_DIR="${RAW_DIR}/era5_data"
