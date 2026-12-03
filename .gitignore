@@ -3,3 +3,4 @@ __pycache__/
 raw_data/*/
 work/*/
 .DS_Store
+/create_blank_surface_schema.py
