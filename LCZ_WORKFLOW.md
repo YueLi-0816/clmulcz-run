@@ -1,40 +1,20 @@
-# LCZ-enabled Central London point case
+# LCZ point workflow
 
-This is a separate path from the non-LCZ `prepare_inputs.sh` / `run_single_point.sh` workflow. It does not call the retired Python package, the legacy `c170724` urban map, or U-Surf. Preparation and plotting run with `/opt/clmu/bin/python` inside the published Docker image.
+LCZ mode is a separate workflow for simulating the selected coarse-grid cell's actual LCZ mixture. It uses the LCZ-enabled model image and LCZ-specific surface and building-temperature data. It is not a port of the old website's LCZ-area endpoint.
 
 ## Inputs and mapping
 
-- LCZ surface source: `raw_data/lcz-param2d/surfdata_0.9x1.25_hist_2000_78pfts_c240908_LCZ-PARAM2D_02062026.nc`.
-- LCZ building-temperature stream: `raw_data/lcz-param2d/tbuildmax_simyr1980-2028_c260406_lcz_param2d.nc`.
-- Model schema: `raw_data/templates/surfdata_1x1_clm51_schema.nc`; the case also installs `SourceMods/src.clm/clm_varpar.F90`, setting `nlevurb=10` so all source material layers are retained.
-- The requested point is `51.5074, -0.1278`. The nearest LCZ source grid cell is `51.3612565, 0.0`, about 18.5 km away. The generated single-point `surfdata.nc` stores the requested point in `LATIXY/LONGXY`, while the selected source cell supplies its LCZ class fractions and urban properties.
-- The source grid cell's `PCT_URBAN` is copied as the ten LCZ fractions (percentage points of the whole grid cell), without renormalizing the urban classes. At this point LCZ7 is 0%; its landunit is absent from model history and its CSV series is blank. The remaining area is retained as source natural vegetation and crop fractions.
-- CTSM 5.3's source has 64 crop functional types while the CTSM 5.1 image schema has two. Since these source crop slots cannot be mapped by matching dimensions, the preparation script uses the existing fallback of assigning 100% of the crop fraction to the first CTSM 5.1 crop slot. This is a cross-version compatibility approximation outside the LCZ classes and should be revisited if crop output is required.
-- ERA5-Land uses the same point time-series product and conversion helper as the non-LCZ workflow. The existing cached 51.5, -0.1 time series was reused for this case.
+- Surface: `raw_data/lcz-param2d/surfdata_0.9x1.25_hist_2000_78pfts_c240908_LCZ-PARAM2D_02062026.nc`.
+- Building-temperature stream: `raw_data/lcz-param2d/tbuildmax_simyr1980-2028_c260406_lcz_param2d.nc`.
+- Schema: `raw_data/templates/surfdata_1x1_clm51_schema.nc`.
+- Ten-level urban layers: `SourceMods/src.clm/clm_varpar.F90` sets `nlevurb=10` to match the LCZ surface input.
+- The requested point is matched to the corresponding cell in the coarse LCZ dataset. `surfdata.nc` stores the requested point coordinates; the selected source cell provides LCZ fractions and urban parameters. The selected fractions and parameters are recorded in `lcz_params.json`.
+- CTSM 5.3 source data has more crop functional types than the CTSM 5.1 image schema. The preparation script maps the crop fraction to the first available CTSM 5.1 crop slot. This compatibility approximation affects crop slots, not the LCZ classes.
+- ERA5-Land is fetched/cached for the requested point and period, then converted to the model forcing as part of preparation.
 
-## Run commands
+## Run
 
-Run from the `clmulcz-model-run-prep` directory:
+The recommended entry point is `run_point_simulation.sh` with `LCZ=1`; see the examples in [README.md](README.md). To run preparation and simulation separately, use `prepare_lcz_inputs.sh` followed by `run_lcz_single_point.sh` with the same case name, point, and dates.
 
-```bash
-CASE_NAME=clmu-central-london-lcz-20120101-image-1.1.1-arm64 \
-LAT=51.5074 LON=-0.1278 START_DATE=2012-01-01 DURATION=15 \
-  bash prepare_lcz_inputs.sh
+The preparation script clears the current case's `clmuapp/usp/` directory before writing new point inputs. The run script enables `use_lcz=.true.`, supplies the LCZ `tbuildmax` stream, and writes per-landunit history output for the LCZ diagnostics. The plot compares the ten classes for each metric and includes ERA5-Land temperature in the TSA panel.
 
-CASE_NAME=clmu-central-london-lcz-20120101-image-1.1.1-arm64 \
-POINT_LAT=51.5074 POINT_LON=-0.1278 \
-SIM_STARTDATE=2012-01-01 DURATION=15 \
-  bash run_lcz_single_point.sh
-```
-
-The preparation command makes `surfdata.nc`, `domain.nc`, `forcing.nc`, and `lcz_params.json` under `work/<CASE_NAME>/clmuapp/usp/`. `lcz_params.json` records each class fraction and its urban parameters. The run command pulls `uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.1.1`, sets `use_lcz=.true.`, points `urbantv_streams` at the LCZ `tbuildmax` file, and requests a second history tape with `LAND` output for TSA/HIA/SWBGT/WBT/HUMIDEX. The local runner chooses the host's native Docker platform; on this ARM Mac that is `linux/arm64`.
-
-## First completed run
-
-- Case: `clmu-central-london-lcz-20120101-image-1.1.1-arm64`.
-- Image: `uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.1.1`, ARM64; image digest `sha256:78faa970c3065ca0f78ba615a65dbd33c2f0081b40d500ba6f32921ab2429bf5`.
-- CIME build and model run succeeded; model history contains 769 half-hourly timestamps from the spin-up start through 2012-01-16.
-- The final script run also succeeded after moving CIME outputs to the case-scoped flat layout (`CaseOutputs/bld` and `CaseOutputs/run`). Its run timestamp is `20261201T173205Z`.
-- Final outputs are under `work/clmu-central-london-lcz-20120101-image-1.1.1-arm64/Archive/`: `lnd/hist/clm2.h0.2011-12-31-00000.run-20261201T173205Z.nc`, `lnd/hist/clm2.h1.2011-12-31-00000.run-20261201T173205Z.nc`, and `plots/20261201T173205Z/lcz_timeseries.png` plus `lcz_timeseries.csv`.
-
-The h1 tape uses landunit names from the model file metadata to keep each active LCZ class separate. The h0 tape retains the usual grid-averaged output. The LCZ figure shows the ten classes on the same axis for each metric and includes ERA5-Land in the TSA panel.

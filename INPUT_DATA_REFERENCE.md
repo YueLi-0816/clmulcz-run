@@ -1,35 +1,27 @@
-# Legacy point workflow: data lineage and local data reference
+# Input data sources and lineage
 
-This document records the data sources and transformations used by the old local website (`clmulcz-web/container_local`) and the reusable model data needed by the published CLM 5.1 image. It is a reference for manually obtaining shared datasets; **no script in this project downloads CLM maps, U-Surf layers, templates, or ancillary data**. `prepare_inputs.sh` only reads these local shared files and retrieves the point/date-specific ERA5-Land time series.
+This is the shared reference for the data used by the point workflows. The scripts do not download global maps, templates, or shared ancillary files. They read those from `raw_data/`; only point/date-specific ERA5-Land data is requested and cached during preparation.
 
-## 1. `/query` to `/simulate`: surface field lineage
+## Non-LCZ surface inputs
 
-The local website uses `c170724` and U-Surf for different jobs. The flow is not “choose one of them”:
+The non-LCZ workflow follows the old local website's `/query` then `/simulate` data flow. The source datasets have separate roles:
 
-| Stage / field | Source and lookup | What the old website writes |
+| Source | Shared local path | Use for a selected point |
 | --- | --- | --- |
-| Base surface | In the old website/package, `pyclmuapp/usp/surfdata.nc` (the CLM 5.0 Vancouver one-cell file) was the actual starting dataset. In the new standalone preparation script, `surfdata_1x1_clm51_schema.nc` is the actual output scaffold; `surfdata_1x1_clm50_legacy_base.nc` is opened only as a source of old values. | The script initializes the CLM 5.1 scaffold, copies over legacy values only when a variable has the same name, dimensions, and shape, then applies the point's CLM urban, soil, and U-Surf values. The two template files are not alternatives, and the legacy CLM 5.0 file is not passed to the model run. |
-| CLM urban map | `mksrf_urban_0.05x0.05_simyr2000.c170724.nc`; nearest cell to the request using `LAT/LON`. | `get_urban_params` copies same-named CLM urban fields into the base surface and writes `REGION_ID` to `URBAN_REGION_ID`. It also derives `*_ALB_DIR` and `*_ALB_DIF` from the source `numsolar` dimension. The website then forces `PCT_URBAN=[0,0,100]` (medium-density class). It does **not** use the map's urban fraction as `PCT_URBAN`. |
-| Soil texture | `mksrf_soitex.10level.c010119.nc`; the old lookup searches nearest cells/map units, expanding in 1/120° steps until it finds nonzero sand and clay profiles. | The selected ten-layer `PCT_SAND` and `PCT_CLAY` profiles replace those fields in `surfdata.nc`. This source is global; only the selected map unit changes with the requested point. |
-| U-Surf urban parameters | Thirteen 1 km layers; nearest `lat/lon` cell for the requested point. See the exact filenames below. | `/query` first forms the CLM parameter response from the base surface, then replaces selected values with U-Surf values. A U-Surf albedo value is returned for both CLM `*_DIF` and `*_DIR`. The response configuration is the input to `/simulate`. |
-| Final urban override | The `/simulate` request regenerates the CLM/soil base surface, sets `LATIXY/LONGXY` to the requested coordinates, and applies the submitted parameter configuration to `numurbl=2` (medium-density urban class). | The resulting `surfdata.nc` retains the CLM base fields outside the submitted configuration and contains the U-Surf overrides for the listed variables. This is the behavior reproduced by `prepare_point_inputs.py`; it also writes `urban_params.json` as the inspectable `/query` configuration snapshot. |
-| Model domain and forcing | The requested point and simulation period. | The point script creates the 1×1 0.1° domain and downloads/converts ERA5-Land for the requested point and dates. Forcing height follows the old `/simulate` rule `HT_ROOF + 10 m` (fallback 40 m if roof height is absent). These are point-dependent, unlike the shared maps above. |
+| CLM urban map `mksrf_urban_0.05x0.05_simyr2000.c170724.nc` | `raw_data/surfdata/mksrf_urban_0.05x0.05_simyr2000.c170724.nc` | Select nearest urban cell; copy CLM urban fields and region ID. |
+| CLM soil map `mksrf_soitex.10level.c010119.nc` | `raw_data/surfdata/mksrf_soitex.10level.c010119.nc` | Select nearest valid ten-layer sand/clay profiles. |
+| U-Surf 1 km v1.1 layers | `raw_data/usurf/USurf_1km_netcdf_v1.1/` | Select nearest point values for 13 urban parameters used by the old website. |
+| CLM 5.1 one-cell schema | `raw_data/templates/surfdata_1x1_clm51_schema.nc` | Output scaffold accepted by the current image. |
+| Legacy CLM 5.0 one-cell base | `raw_data/templates/surfdata_1x1_clm50_legacy_base.nc` | Source of compatible legacy field values; it is not passed to the model. |
 
-The U-Surf variables used by `/query` are `ALB_ROOF`, `EM_ROOF`, `ALB_IMPROAD`, `EM_IMPROAD`, `ALB_PERROAD`, `EM_PERROAD`, `ALB_WALL`, `EM_WALL`, `HT_ROOF`, `CANYON_HWR`, `WTLUNIT_ROOF`, `WTROAD_PERV`, and `WIND_HGT_CANYON`. The old local website uses gap-filled files for all except `WTLUNIT_ROOF` and `WTROAD_PERV`, which use the non-gap-filled masked files.
+The legacy web flow starts with the Vancouver one-cell CLM surface file, uses `c170724` for CLM urban fields, replaces sand/clay from the nearest valid soil map unit, and applies the submitted U-Surf configuration to the medium-density class. The website sets `PCT_URBAN=[0,0,100]`; this is a CLM class assignment and does not mean that U-Surf itself provides those class fractions. The current standalone generator writes the equivalent mapped parameters into the CLM 5.1 schema and records them in `urban_params.json`.
 
-Evidence: [`container_local/app/app.py` `/query` and `/simulate`](</Users/user/Library/CloudStorage/OneDrive-TheUniversityofManchester/UofM/03CESM/AWS/clmulcz-web/container_local/app/app.py:57>), [`pyclmuapp/input_data.py` `get_urban_params` and soil lookup](</Users/user/Library/CloudStorage/OneDrive-TheUniversityofManchester/UofM/03CESM/AWS/clmulcz-python/pyclmuapp/input_data.py:13>), and [`pyclmuapp/usp.py` urban-class replacement](</Users/user/Library/CloudStorage/OneDrive-TheUniversityofManchester/UofM/03CESM/AWS/clmulcz-python/pyclmuapp/usp.py:35>).
+Official source locations:
 
-## 2. Shared surface source files
+- CLM urban and soil maps: [NCAR inputdata repository](https://svn-ccsm-inputdata.cgd.ucar.edu/trunk/inputdata/lnd/clm2/rawdata/)
+- U-Surf 1 km v1.1: [Zenodo record 14695837](https://zenodo.org/records/14695837)
 
-These are global spatial datasets, reused for any requested point. The scripts select the appropriate cells; they do not download these files.
-
-| Dataset | Reference URL / repository source | Required local path |
-| --- | --- | --- |
-| CLM urban map `c170724` | `https://svn-ccsm-inputdata.cgd.ucar.edu/trunk/inputdata/lnd/clm2/rawdata/mksrf_urban_0.05x0.05_simyr2000.c170724.nc`; also present in the old website's `s3://pyclmuapp/surface/` data area. | `raw_data/surfdata/mksrf_urban_0.05x0.05_simyr2000.c170724.nc` |
-| CLM soil texture `c010119` | `https://svn-ccsm-inputdata.cgd.ucar.edu/trunk/inputdata/lnd/clm2/rawdata/mksrf_soitex.10level.c010119.nc`; also present in `s3://pyclmuapp/surface/`. | `raw_data/surfdata/mksrf_soitex.10level.c010119.nc` |
-| U-Surf global 1 km product v1.1 | Old workflow download reference: `https://zenodo.org/records/14695837/files/USurf_1km_netcdf_v1.1.zip`. The old local website deployment also staged `s3://pyclmuapp/surface/`. | Extract the required NetCDF layers into `raw_data/usurf/USurf_1km_netcdf_v1.1/`. |
-
-Required U-Surf filenames in the local directory:
+The 13 U-Surf files required by the non-LCZ preparation script are:
 
 - `global_ALB_ROOF_1km_masked_gapfilled_QC_lon360_v1.1.nc`
 - `global_EM_ROOF_1km_masked_gapfilled_QC_lon360_v1.1.nc`
@@ -45,27 +37,45 @@ Required U-Surf filenames in the local directory:
 - `global_WTROAD_PERV_1km_masked_QC_lon360_v1.1.nc`
 - `global_WIND_HGT_CANYON_1km_masked_gapfilled_QC_lon360_v1.1.nc`
 
-The former package template has been copied from `clmulcz-python/pyclmuapp/usp/surfdata.nc` to `raw_data/templates/surfdata_1x1_clm50_legacy_base.nc`. It is a generic base template, not a London point input. The model-image schema file is `raw_data/templates/surfdata_1x1_clm51_schema.nc`.
+The website uses gap-filled files for all listed U-Surf variables except `WTLUNIT_ROOF` and `WTROAD_PERV`, which use the non-gap-filled files.
 
-## 3. Shared CLM 5.1 ancillary data
+## LCZ surface inputs
 
-The old data-image Dockerfile copied a small set of ancillary files into a model image. It did not make them part of the Python wheel. That Dockerfile listed the four files below **plus** MEGAN factors, aerosol deposition, and atmospheric topography. The old point package separately fetched the CLM urban and soil maps when missing.
+LCZ mode uses different model-specific inputs; it does not use the non-LCZ `c170724`/U-Surf surface flow:
 
-For the current CLM 5.1 image, the completed case's CIME input list requested the following six reusable files. They are stored under one shared `raw_data/` tree and mounted at the CIME `inputdata` location for each case. The parameter, SNICAR, and MEGAN files are reusable across points for this model version/configuration. The urban-temperature data and its ESMF mesh are a matched grid/stream pair. These are model-version/stream dependencies, not point-specific data.
+- LCZ surface: `raw_data/lcz-param2d/surfdata_0.9x1.25_hist_2000_78pfts_c240908_LCZ-PARAM2D_02062026.nc`
+- LCZ building-temperature stream: `raw_data/lcz-param2d/tbuildmax_simyr1980-2028_c260406_lcz_param2d.nc`
+- CLM 5.1 schema: `raw_data/templates/surfdata_1x1_clm51_schema.nc`
 
-| New case dependency | Reference URL | Current shared local path and old-image relation |
-| --- | --- | --- |
-| `ctsm51_params.c240105.nc` | `https://svn-ccsm-inputdata.cgd.ucar.edu/trunk/inputdata/lnd/clm2/paramdata/ctsm51_params.c240105.nc` | `raw_data/ancillary/ctsm5.1/inputdata/lnd/clm2/paramdata/ctsm51_params.c240105.nc` — CTSM 5.1 parameter file; old image packaged `clm5_params.c171117.nc`. |
-| `snicar_drdt_bst_fit_60_c070416.nc` | `https://svn-ccsm-inputdata.cgd.ucar.edu/trunk/inputdata/lnd/clm2/snicardata/snicar_drdt_bst_fit_60_c070416.nc` | `raw_data/ancillary/ctsm5.1/inputdata/lnd/clm2/snicardata/snicar_drdt_bst_fit_60_c070416.nc` — same version as old image. |
-| `snicar_optics_5bnd_c013122.nc` | `https://svn-ccsm-inputdata.cgd.ucar.edu/trunk/inputdata/lnd/clm2/snicardata/snicar_optics_5bnd_c013122.nc` | `raw_data/ancillary/ctsm5.1/inputdata/lnd/clm2/snicardata/snicar_optics_5bnd_c013122.nc` — newer than old image's `snicar_optics_5bnd_c090915.nc`. |
-| `CLM50_tbuildmax_Oleson_2016_0.9x1.25_simyr1849-2106_c160923.nc` | `https://svn-ccsm-inputdata.cgd.ucar.edu/trunk/inputdata/lnd/clm2/urbandata/CLM50_tbuildmax_Oleson_2016_0.9x1.25_simyr1849-2106_c160923.nc` | `raw_data/ancillary/ctsm5.1/inputdata/lnd/clm2/urbandata/CLM50_tbuildmax_Oleson_2016_0.9x1.25_simyr1849-2106_c160923.nc` — grid/stream-specific urban temperature data. |
-| `CLM50_tbuildmax_Oleson_2016_0.9x1_ESMFmesh_cdf5_100621.nc` | `https://svn-ccsm-inputdata.cgd.ucar.edu/trunk/inputdata/lnd/clm2/urbandata/CLM50_tbuildmax_Oleson_2016_0.9x1_ESMFmesh_cdf5_100621.nc` | `raw_data/ancillary/ctsm5.1/inputdata/lnd/clm2/urbandata/CLM50_tbuildmax_Oleson_2016_0.9x1_ESMFmesh_cdf5_100621.nc` — mesh paired with the urban-temperature stream. |
-| `megan21_emis_factors_78pft_c20161108.nc` | `https://svn-ccsm-inputdata.cgd.ucar.edu/trunk/inputdata/atm/cam/chem/trop_mozart/emis/megan21_emis_factors_78pft_c20161108.nc` | `raw_data/ancillary/ctsm5.1/inputdata/atm/cam/chem/trop_mozart/emis/megan21_emis_factors_78pft_c20161108.nc` — also present in the old data-image Dockerfile. |
+For a requested point, the preparation script selects the corresponding cell from the coarse LCZ surface and writes its class fractions and parameters to `lcz_params.json`. `SourceMods/src.clm/clm_varpar.F90` sets ten urban levels to retain the source's ten urban material layers. Other LCZ-specific mapping and compatibility details are in [LCZ_WORKFLOW.md](LCZ_WORKFLOW.md).
 
-The old image data Dockerfile and the current run script's explicit preflight list are the source records for these inventories: [`clmuapp_data/Dockerfile`](</Users/user/Library/CloudStorage/OneDrive-TheUniversityofManchester/UofM/03CESM/AWS/clmulcz-python/dockerfile/clmuapp_data/Dockerfile:29>) and [`run_single_point.sh`](</Users/user/Library/CloudStorage/OneDrive-TheUniversityofManchester/UofM/03CESM/AWS/clmulcz-model-run-prep/run_single_point.sh:58>). The earlier case's generated CIME list was inspected during the audit and removed during the clean-state reset; it did not include the generic `fv0.9x1.25...` mesh, which is not in the shared set.
+## Shared CLM 5.1 ancillary files
 
-## 4. Point-specific versus shared work
+The run scripts mount these reusable CIME inputs from `raw_data/ancillary/ctsm5.1/inputdata/`. Their exact repository URLs can be formed by appending the listed relative inputdata path to `https://svn-ccsm-inputdata.cgd.ucar.edu/trunk/inputdata/`.
 
-For every selected point, `prepare_inputs.sh` reads the shared maps/templates, performs the old `/query` point lookups and parameter merge, creates `surfdata.nc` and `domain.nc`, then downloads/converts the point/date-specific ERA5-Land series into `forcing.nc`. It writes the query parameter snapshot to `urban_params.json`. `run_single_point.sh` mounts the shared ancillary directory, checks for missing inputs without asking CIME to download them, and runs the Docker Hub model image.
+| Relative inputdata path | Purpose / note |
+| --- | --- |
+| `lnd/clm2/paramdata/ctsm51_params.c240105.nc` | CTSM 5.1 parameter file. |
+| `lnd/clm2/snicardata/snicar_drdt_bst_fit_60_c070416.nc` | SNICAR aging data. |
+| `lnd/clm2/snicardata/snicar_optics_5bnd_c013122.nc` | SNICAR optical data. |
+| `lnd/clm2/urbandata/CLM50_tbuildmax_Oleson_2016_0.9x1.25_simyr1849-2106_c160923.nc` | Standard CLM urban temperature stream. |
+| `lnd/clm2/urbandata/CLM50_tbuildmax_Oleson_2016_0.9x1_ESMFmesh_cdf5_100621.nc` | Mesh paired with that standard stream. |
+| `atm/cam/chem/trop_mozart/emis/megan21_emis_factors_78pft_c20161108.nc` | MEGAN emission factors requested by the current CIME input list. |
 
-Point-specific output goes under `work/<CASE_NAME>/clmuapp/usp/`. Raw ERA5-Land downloads are cached under `raw_data/era5_data/` after the first preparation. Changing the map point reruns the point lookup, ERA5 request/cache lookup, input generation, and simulation; it does not redownload the reusable CLM maps, U-Surf layers, templates, or ancillary files.
+These files are shared by cases for this model version/configuration. They are not point-specific. The LCZ run additionally mounts its separate `tbuildmax` file listed above.
+
+## Point-specific ERA5-Land
+
+Both modes request CDS `reanalysis-era5-land-timeseries` data for the selected point and dates. The location is rounded to 0.1 degrees following the workflow; downloads are cached in `raw_data/era5_data/`. The converted model forcing is `forcing.nc` under `work/<CASE_NAME>/clmuapp/usp/`. The requested run starts one day earlier for spin-up. The non-LCZ forcing height follows the website's `HT_ROOF + 10 m` rule, with 40 m as the missing-height fallback; LCZ mode uses its own preparation path.
+
+CDS credentials are read from `CDSAPI_RC` or `~/.cdsapirc`. They should remain local and must not be committed.
+
+## Legacy source evidence
+
+The field flow above was audited against the old local website and package:
+
+- `clmulcz-web/container_local/app/app.py`: `/query` and `/simulate` handlers.
+- `clmulcz-python/pyclmuapp/input_data.py`: CLM urban and soil lookups.
+- `clmulcz-python/pyclmuapp/usp.py`: medium-density surface parameter replacement.
+
+The old package's `/api/run_simulation` LCZ route is not the basis for the current LCZ mode; the current LCZ functionality is implemented for the LCZ-enabled model image.
