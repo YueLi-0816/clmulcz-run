@@ -17,7 +17,7 @@ from prepare_point_inputs import make_domain, make_forcing, download_era5_land_t
 
 URBAN_PARAMETER_NAMES = (
     'CANYON_HWR', 'HT_ROOF', 'THICK_ROOF', 'THICK_WALL', 'WTLUNIT_ROOF',
-    'WTROAD_PERV', 'WIND_HGT_CANYON', 'TK_ROOF', 'TK_WALL', 'TK_IMPROAD',
+    'WTROAD_PERV', 'NLEV_IMPROAD', 'WIND_HGT_CANYON', 'TK_ROOF', 'TK_WALL', 'TK_IMPROAD',
     'CV_ROOF', 'CV_WALL', 'CV_IMPROAD', 'EM_IMPROAD', 'EM_PERROAD',
     'EM_ROOF', 'EM_WALL', 'ALB_IMPROAD_DIR', 'ALB_IMPROAD_DIF',
     'ALB_PERROAD_DIR', 'ALB_PERROAD_DIF', 'ALB_ROOF_DIR', 'ALB_ROOF_DIF',
@@ -25,8 +25,29 @@ URBAN_PARAMETER_NAMES = (
 )
 
 
+def horizontal_dims(ds: xr.Dataset) -> tuple[str, str]:
+    """Return the latitude and longitude dimensions used by the source grid."""
+    dims = tuple(ds['LATIXY'].dims)
+    if len(dims) != 2 or tuple(ds['LONGXY'].dims) != dims:
+        raise ValueError('Expected matching 2-D LATIXY and LONGXY grid coordinates')
+    return dims[0], dims[1]
+
+
 def nearest_grid_cell(ds: xr.Dataset, lat: float, lon: float) -> tuple[int, int]:
-    """Select the closest 0.9x1.25 cell using spherical distance and wrapped longitude."""
+    """Select the nearest source cell, using 1-D coordinates when available."""
+    ydim, xdim = horizontal_dims(ds)
+    lat_name = next((n for n in ('LAT', 'lat')
+                     if n in ds and ds[n].dims == (ydim,)), None)
+    lon_name = next((n for n in ('LON', 'lon')
+                     if n in ds and ds[n].dims == (xdim,)), None)
+    if lat_name and lon_name:
+        lat_values = np.asarray(ds[lat_name].values, dtype=np.float64)
+        lon_values = np.asarray(ds[lon_name].values, dtype=np.float64)
+        i = int(np.nanargmin(np.abs(lat_values - lat)))
+        delta_lon = (lon_values - lon + 180.0) % 360.0 - 180.0
+        j = int(np.nanargmin(np.abs(delta_lon)))
+        return i, j
+
     grid_lat = np.asarray(ds['LATIXY'].values, dtype=np.float64)
     grid_lon = np.asarray(ds['LONGXY'].values, dtype=np.float64)
     delta_lon = (grid_lon - lon + 180.0) % 360.0 - 180.0
@@ -34,6 +55,45 @@ def nearest_grid_cell(ds: xr.Dataset, lat: float, lon: float) -> tuple[int, int]
     dlon = np.deg2rad(delta_lon)
     haversine = np.sin((lat1 - lat0) / 2.0) ** 2 + np.cos(lat1) * math.cos(lat0) * np.sin(dlon / 2.0) ** 2
     return tuple(int(v) for v in np.unravel_index(np.nanargmin(haversine), haversine.shape))
+
+
+def select_source_cell(ds: xr.Dataset, i: int, j: int) -> xr.Dataset:
+    """Select a grid cell and resolve its regional urban parameter table."""
+    ydim, xdim = horizontal_dims(ds)
+    cell = ds.isel({ydim: i, xdim: j}, drop=True).load()
+
+    if 'region' in cell.dims:
+        if 'REGION_ID' not in cell:
+            raise ValueError('Regional LCZ parameters require REGION_ID at the selected cell')
+        region_id = int(np.asarray(cell['REGION_ID'].values).squeeze())
+        labels = np.asarray(ds['region'].values)
+        matches = np.flatnonzero(labels == region_id)
+        if matches.size != 1:
+            raise ValueError(
+                f'REGION_ID {region_id} does not identify exactly one row in the region table'
+            )
+        cell = cell.isel(region=int(matches[0]), drop=True)
+
+    # The 0.05-degree source uses density_class; the CLM single-point schema
+    # names the corresponding ten LCZ slots numurbl.
+    if 'density_class' in cell.dims:
+        if 'numurbl' in cell.dims:
+            raise ValueError('Source unexpectedly contains both density_class and numurbl')
+        cell = cell.rename_dims({'density_class': 'numurbl'})
+
+    # The source packs direct/diffuse albedo into numsolar=0/1. CLM expects
+    # separate *_DIR and *_DIF fields, with the two spectral bands on numrad.
+    for base in ('ALB_IMPROAD', 'ALB_PERROAD', 'ALB_ROOF', 'ALB_WALL'):
+        if base not in cell or 'numsolar' not in cell[base].dims:
+            continue
+        solar = np.asarray(cell['numsolar'].values)
+        if solar.size != 2:
+            raise ValueError(f'{base} must contain direct and diffuse numsolar entries')
+        direct_index = int(np.flatnonzero(solar == 0)[0])
+        diffuse_index = int(np.flatnonzero(solar == 1)[0])
+        cell[f'{base}_DIR'] = cell[base].isel(numsolar=direct_index, drop=True)
+        cell[f'{base}_DIF'] = cell[base].isel(numsolar=diffuse_index, drop=True)
+    return cell
 
 
 def json_value(value: np.ndarray | float | int) -> float | list[float]:
@@ -67,10 +127,11 @@ def extract_surface(source_path: Path, schema_path: Path, legacy_path: Path,
                     lat: float, lon: float, output: Path) -> dict:
     with xr.open_dataset(source_path) as src, xr.open_dataset(schema_path) as schema_ds, \
             xr.open_dataset(legacy_path) as legacy_ds:
+        ydim, xdim = horizontal_dims(src)
         i, j = nearest_grid_cell(src, lat, lon)
-        selected = src.isel(lsmlat=i, lsmlon=j, drop=True).load()
-        selected_lat = float(src['LATIXY'].isel(lsmlat=i, lsmlon=j).values)
-        selected_lon = float(src['LONGXY'].isel(lsmlat=i, lsmlon=j).values)
+        selected = select_source_cell(src, i, j)
+        selected_lat = float(src['LATIXY'].isel({ydim: i, xdim: j}).values)
+        selected_lon = float(src['LONGXY'].isel({ydim: i, xdim: j}).values)
 
         target = schema_ds.load().copy(deep=True)
         # The model branch's SourceMod changes nlevurb from 5 to 10; this
@@ -83,14 +144,29 @@ def extract_surface(source_path: Path, schema_path: Path, legacy_path: Path,
                 # index; assign an explicit positional index before reindexing.
                 target = target.assign_coords({dim: np.arange(target.sizes[dim])})
                 target = target.reindex({dim: np.arange(length)}, fill_value=0)
-        legacy = legacy_ds.load()
+        # The copy helper expects a single point with horizontal dimensions
+        # removed. Keep required schema-completion fields such as PCT_GLC_MEC
+        # and TOPO_GLC_MEC from the 1x1 legacy base instead of leaving their
+        # blank-schema zeros in the generated surfdata.
+        legacy = legacy_ds.isel(lsmlat=0, lsmlon=0, drop=True).load()
         copy_compatible_fields(target, legacy)
         copied = copy_compatible_fields(target, selected)
         if 'PCT_URBAN' not in copied:
             raise ValueError('Could not map LCZ source PCT_URBAN into the 10-class model schema')
-        urban = np.asarray(target['PCT_URBAN'].values).reshape(10, -1)[:, 0]
-        if not np.isfinite(urban).all() or np.any(urban < 0) or urban.sum() <= 0:
-            raise ValueError(f'Invalid LCZ urban fractions at selected cell: {urban}')
+        urban_grid_percent = np.asarray(target['PCT_URBAN'].values).reshape(10, -1)[:, 0].copy()
+        urban_total_percent = float(urban_grid_percent.sum())
+        if (not np.isfinite(urban_grid_percent).all()
+                or np.any(urban_grid_percent < 0)
+                or urban_total_percent <= 0):
+            raise ValueError(f'Invalid LCZ urban fractions at selected cell: {urban_grid_percent}')
+        # This LCZ source is an urban-only parameter map: its class percentages
+        # are percentages of the whole 0.05-degree grid cell, and their sum can
+        # be below 100 because non-urban land is not represented in this file.
+        # Our point case represents the actual urban LCZ mixture, so normalize
+        # those class fractions within the urban area to satisfy CLM's landunit
+        # fraction sum. Preserve the unnormalized source values in the JSON.
+        urban = urban_grid_percent * (100.0 / urban_total_percent)
+        target['PCT_URBAN'].values[...] = urban.reshape(10, 1, 1)
         target['LATIXY'].values[...] = lat
         target['LONGXY'].values[...] = lon if lon >= 0 else lon + 360.0
         target['LANDFRAC_PFT'].values[...] = 1.0
@@ -117,13 +193,20 @@ def extract_surface(source_path: Path, schema_path: Path, legacy_path: Path,
                     * math.sin(math.radians((selected_lon - lon + 180.0) % 360.0 - 180.0) / 2.0) ** 2
                 )))
             },
+            'lcz_source_region_id': (
+                int(np.asarray(selected['REGION_ID'].values).squeeze())
+                if 'REGION_ID' in selected else None
+            ),
             'lcz_percent_of_grid_cell': {},
+            'lcz_percent_of_urban_area': {},
+            'source_urban_percent_of_grid_cell': urban_total_percent,
             'urban_parameters_by_lcz': {},
             'source_fields_copied_to_model_schema': copied,
         }
         for k in range(10):
             label = f'LCZ{k + 1}'
-            params['lcz_percent_of_grid_cell'][label] = float(urban[k])
+            params['lcz_percent_of_grid_cell'][label] = float(urban_grid_percent[k])
+            params['lcz_percent_of_urban_area'][label] = float(urban[k])
             params['urban_parameters_by_lcz'][label] = {
                 name: json_value(selected[name].isel(numurbl=k).values)
                 for name in URBAN_PARAMETER_NAMES

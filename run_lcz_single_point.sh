@@ -23,7 +23,7 @@ PERSIST_ROOT="${MODEL_RUN_ROOT:-${SCRIPT_DIR}/work/${CASE_NAME}}"
 INPUT_DIR="${PERSIST_ROOT}/clmuapp/usp"
 RAW_DIR="${SCRIPT_DIR}/raw_data"
 ANCILLARY="${RAW_DIR}/ancillary/ctsm5.1/inputdata"
-TBUILDMAX="${RAW_DIR}/lcz-param2d/tbuildmax_simyr1980-2028_c260406_lcz_param2d.nc"
+TBUILDMAX="${RAW_DIR}/lcz-param2d/tbuildmax_simyr1980-2028_lcz_param2d_005degree.nc"
 CONTAINER_PYTHON=/opt/clmu/bin/python
 
 [[ "$CASE_NAME" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo 'Invalid CASE_NAME' >&2; exit 2; }

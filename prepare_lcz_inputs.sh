@@ -30,8 +30,8 @@ CDS_CONFIG="${CDSAPI_RC:-${HOME}/.cdsapirc}"
   echo 'START_DATE must be YYYY-MM-DD and DURATION must be positive.' >&2; exit 2;
 }
 
-SURFDATA="$RAW/lcz-param2d/surfdata_0.9x1.25_hist_2000_78pfts_c240908_LCZ-PARAM2D_02062026.nc"
-TBUILDMAX="$RAW/lcz-param2d/tbuildmax_simyr1980-2028_c260406_lcz_param2d.nc"
+SURFDATA="$RAW/lcz-param2d/urban_built_lcz-hybrid_75pct_param2d-usurf_005degree.nc"
+TBUILDMAX="$RAW/lcz-param2d/tbuildmax_simyr1980-2028_lcz_param2d_005degree.nc"
 SCHEMA="$RAW/templates/surfdata_1x1_clm51_schema.nc"
 LEGACY="$RAW/templates/surfdata_1x1_clm50_legacy_base.nc"
 for path in "$SURFDATA" "$TBUILDMAX" "$SCHEMA" "$LEGACY" "$PREP_SCRIPT"; do

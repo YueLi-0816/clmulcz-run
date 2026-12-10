@@ -43,11 +43,11 @@ The website uses gap-filled files for all listed U-Surf variables except `WTLUNI
 
 LCZ mode uses different model-specific inputs; it does not use the non-LCZ `c170724`/U-Surf surface flow:
 
-- LCZ surface: `raw_data/lcz-param2d/surfdata_0.9x1.25_hist_2000_78pfts_c240908_LCZ-PARAM2D_02062026.nc`
-- LCZ building-temperature stream: `raw_data/lcz-param2d/tbuildmax_simyr1980-2028_c260406_lcz_param2d.nc`
+- LCZ surface: `raw_data/lcz-param2d/urban_built_lcz-hybrid_75pct_param2d-usurf_005degree.nc` (0.05°)
+- LCZ building-temperature stream: `raw_data/lcz-param2d/tbuildmax_simyr1980-2028_lcz_param2d_005degree.nc` (0.05°, generated from the surface file’s `T_BUILDING_MAX` values)
 - CLM 5.1 schema: `raw_data/templates/surfdata_1x1_clm51_schema.nc`
 
-For a requested point, the preparation script selects the corresponding cell from the coarse LCZ surface and writes its class fractions and parameters to `lcz_params.json`. `SourceMods/src.clm/clm_varpar.F90` sets ten urban levels to retain the source's ten urban material layers. Other LCZ-specific mapping and compatibility details are in [LCZ_WORKFLOW.md](LCZ_WORKFLOW.md).
+For a requested point, the preparation script selects the nearest 0.05° LCZ surface cell resolves its `REGION_ID` parameter row, and writes its class fractions and parameters to `lcz_params.json`. `SourceMods/src.clm/clm_varpar.F90` sets ten urban levels to retain the source's ten urban material layers. Other LCZ-specific mapping and compatibility details are in [LCZ_WORKFLOW.md](LCZ_WORKFLOW.md).
 
 ## Shared CLM 5.1 ancillary files
 
