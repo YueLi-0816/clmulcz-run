@@ -24,8 +24,7 @@ sync_run_root_back() {
 }
 trap sync_run_root_back EXIT
 INPUT_DIR="${RUN_ROOT}/clmuapp/usp"
-ANCILLARY_DIR="${SCRIPT_DIR}/raw_data/ancillary/ctsm5.1/inputdata"
-IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.1}"
+IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.2}"
 if [[ -n "${MODEL_PLATFORM:-}" ]]; then
   IMAGE_PLATFORM="$MODEL_PLATFORM"
 else
@@ -48,19 +47,6 @@ fi
 for input in "${INPUT_DIR}/surfdata.nc" "${INPUT_DIR}/domain.nc" "${INPUT_DIR}/forcing.nc" "${INPUT_DIR}/urban_params.json"; do
   if [[ ! -s "$input" ]]; then
     printf 'Missing required input: %s\nRun prepare_inputs.sh first.\n' "$input" >&2
-    exit 2
-  fi
-done
-for relative in \
-  lnd/clm2/paramdata/ctsm51_params.c240105.nc \
-  lnd/clm2/snicardata/snicar_drdt_bst_fit_60_c070416.nc \
-  lnd/clm2/snicardata/snicar_optics_5bnd_c013122.nc \
-  lnd/clm2/urbandata/CLM50_tbuildmax_Oleson_2016_0.9x1.25_simyr1849-2106_c160923.nc \
-  lnd/clm2/urbandata/CLM50_tbuildmax_Oleson_2016_0.9x1_ESMFmesh_cdf5_100621.nc \
-  atm/cam/chem/trop_mozart/emis/megan21_emis_factors_78pft_c20161108.nc; do
-  if [[ ! -s "${ANCILLARY_DIR}/${relative}" ]]; then
-    printf 'Required shared model input is missing: %s\nSee %s/INPUT_DATA_REFERENCE.md.\n' \
-      "${ANCILLARY_DIR}/${relative}" "$SCRIPT_DIR" >&2
     exit 2
   fi
 done
@@ -112,8 +98,8 @@ printf 'Persistent case root: %s\nLocal execution root: %s\nCase scripts: %s/scr
 
 TEMP_LOG="$(mktemp "${TMPDIR:-/tmp}/${CASE_NAME}.${RUN_TIMESTAMP}.XXXXXX.log")"
 if docker run --rm --ulimit core=-1 --platform "$IMAGE_PLATFORM" \
-  --mount "type=bind,src=${RUN_ROOT},dst=/p/scratch/CESMDATAROOT" \
-  --mount "type=bind,src=${ANCILLARY_DIR},dst=/p/scratch/CESMDATAROOT/inputdata" \
+  --mount "type=bind,src=${RUN_ROOT}/CaseOutputs,dst=/p/scratch/CESMDATAROOT/CaseOutputs" \
+  --mount "type=bind,src=${RUN_ROOT}/Archive,dst=/p/scratch/CESMDATAROOT/Archive" \
   --mount "type=bind,src=${RUN_ROOT}/scripts,dst=/p/scripts" \
   --mount "type=bind,src=${RUN_ROOT}/clmuapp,dst=/p/clmuapp" \
   --mount "type=bind,src=${SCRIPT_DIR}/SourceMods,dst=/p/clmuapp/SourceMods,readonly" \

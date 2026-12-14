@@ -22,7 +22,7 @@ bash ./run_point_simulation.sh
 Optional variables:
 
 - `CASE_NAME`: base name for the case. The wrapper appends `-lcz` or `-nonlcz`. If omitted, it derives a name from the point and start date.
-- `MODEL_IMAGE`: defaults to `uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.1.1`.
+- `MODEL_IMAGE`: defaults to `uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.2`.
 - `MODEL_PLATFORM`: defaults to the Docker engine's native architecture. Set `linux/amd64` or `linux/arm64` to override it.
 
 For example:
@@ -42,7 +42,7 @@ bash ./run_point_simulation.sh
 - `LCZ=0`: `prepare_inputs.sh` then `run_single_point.sh`. This follows the old website's point-data behavior using the `c170724` CLM urban map, CLM soil map, and U-Surf parameters.
 - `LCZ=1`: `prepare_lcz_inputs.sh` then `run_lcz_single_point.sh`. This uses the LCZ-specific surface and building-temperature datasets in the current model image. It does not reproduce the old website's LCZ endpoint.
 
-The preparation and plotting code uses the pinned Python environment inside the Docker image. CDS credentials are read from `CDSAPI_RC` or `~/.cdsapirc`; they are mounted for the ERA5-Land request and are not included in the image. Global source maps, templates, and shared ancillary inputs must already exist under `raw_data/`; their URLs and paths are in [INPUT_DATA_REFERENCE.md](INPUT_DATA_REFERENCE.md).
+The preparation and plotting code uses the pinned Python environment inside the Docker image. The six shared CTSM/DATM ancillary files come from the 1.2 model image at `/p/scratch/CESMDATAROOT/inputdata`; the run scripts no longer mount or read them from `raw_data/ancillary/`. CDS credentials are read from `CDSAPI_RC` or `~/.cdsapirc`; they are mounted for the ERA5-Land request and are not included in the image. Point-specific source maps, templates, and LCZ inputs remain under `raw_data/`; their URLs and paths are in [INPUT_DATA_REFERENCE.md](INPUT_DATA_REFERENCE.md).
 
 ## Cases and outputs
 

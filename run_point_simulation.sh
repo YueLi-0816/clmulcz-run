@@ -23,7 +23,7 @@ if [[ "$LCZ" != 0 && "$LCZ" != 1 ]]; then
   exit 2
 fi
 
-MODEL_IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.1.1}"
+MODEL_IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.2}"
 LAT_CASE="${POINT_LAT//./p}"
 LON_CASE="${POINT_LON//./p}"
 CASE_NAME_BASE="${CASE_NAME:-point-${LAT_CASE}-${LON_CASE}-${START_DATE//-/}}"

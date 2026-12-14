@@ -8,7 +8,7 @@ SIM_STARTDATE="${SIM_STARTDATE:?Set SIM_STARTDATE (YYYY-MM-DD)}"
 DURATION="${DURATION:?Set DURATION in days}"
 POINT_LAT="${POINT_LAT:?Set POINT_LAT}"
 POINT_LON="${POINT_LON:?Set POINT_LON}"
-IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.1.1}"
+IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.2}"
 if [[ -n "${MODEL_PLATFORM:-}" ]]; then
   PLATFORM="$MODEL_PLATFORM"
 else
@@ -22,7 +22,6 @@ fi
 PERSIST_ROOT="${MODEL_RUN_ROOT:-${SCRIPT_DIR}/work/${CASE_NAME}}"
 INPUT_DIR="${PERSIST_ROOT}/clmuapp/usp"
 RAW_DIR="${SCRIPT_DIR}/raw_data"
-ANCILLARY="${RAW_DIR}/ancillary/ctsm5.1/inputdata"
 TBUILDMAX="${RAW_DIR}/lcz-param2d/tbuildmax_simyr1980-2028_lcz_param2d_005degree.nc"
 CONTAINER_PYTHON=/opt/clmu/bin/python
 
@@ -35,7 +34,7 @@ for file in surfdata.nc domain.nc forcing.nc lcz_params.json; do
 done
 [[ -s "$TBUILDMAX" ]] || { echo "Missing LCZ tbuildmax stream: $TBUILDMAX" >&2; exit 2; }
 
-mkdir -p "$PERSIST_ROOT" "$ANCILLARY"
+mkdir -p "$PERSIST_ROOT"
 PERSIST_ROOT="$(cd "$PERSIST_ROOT" && pwd)"
 RUN_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/${CASE_NAME}.lcz.XXXXXX")"
 cp -a "$PERSIST_ROOT"/. "$RUN_ROOT"/
@@ -80,8 +79,8 @@ echo "Case root: $PERSIST_ROOT"
 
 docker pull --platform "$PLATFORM" "$IMAGE"
 docker run --rm --ulimit core=-1 --platform "$PLATFORM" \
-  --mount "type=bind,src=${RUN_ROOT},dst=/p/scratch/CESMDATAROOT" \
-  --mount "type=bind,src=${ANCILLARY},dst=/p/scratch/CESMDATAROOT/inputdata" \
+  --mount "type=bind,src=${RUN_ROOT}/CaseOutputs,dst=/p/scratch/CESMDATAROOT/CaseOutputs" \
+  --mount "type=bind,src=${RUN_ROOT}/Archive,dst=/p/scratch/CESMDATAROOT/Archive" \
   --mount "type=bind,src=${RUN_ROOT}/scripts,dst=/p/scripts" \
   --mount "type=bind,src=${RUN_ROOT}/clmuapp,dst=/p/clmuapp" \
   --mount "type=bind,src=${SCRIPT_DIR}/SourceMods,dst=/p/clmuapp/SourceMods,readonly" \

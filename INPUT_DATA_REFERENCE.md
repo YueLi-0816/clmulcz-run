@@ -1,6 +1,6 @@
 # Input data sources and lineage
 
-This is the shared reference for the data used by the point workflows. The scripts do not download global maps, templates, or shared ancillary files. They read those from `raw_data/`; only point/date-specific ERA5-Land data is requested and cached during preparation.
+This is the shared reference for the data used by the point workflows. Global point maps, templates, and LCZ inputs are read from `raw_data/`; shared CTSM/DATM ancillary files are supplied by the 1.2 model image. Only point/date-specific ERA5-Land data is requested and cached during preparation.
 
 ## Non-LCZ surface inputs
 
@@ -51,7 +51,7 @@ For a requested point, the preparation script selects the nearest 0.05° LCZ sur
 
 ## Shared CLM 5.1 ancillary files
 
-The run scripts mount these reusable CIME inputs from `raw_data/ancillary/ctsm5.1/inputdata/`. Their exact repository URLs can be formed by appending the listed relative inputdata path to `https://svn-ccsm-inputdata.cgd.ucar.edu/trunk/inputdata/`.
+The 1.2 model image includes these reusable CIME inputs at `/p/scratch/CESMDATAROOT/inputdata/`. The run scripts set `CSMDATA` to that path and do not mount the local `raw_data/ancillary/` directory. Their official source URLs can be formed by appending each listed relative inputdata path to `https://svn-ccsm-inputdata.cgd.ucar.edu/trunk/inputdata/`.
 
 | Relative inputdata path | Purpose / note |
 | --- | --- |

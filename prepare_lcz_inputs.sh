@@ -8,7 +8,7 @@ LON="${LON:?Set LON to the selected point longitude}"
 START_DATE="${START_DATE:?Set START_DATE (YYYY-MM-DD)}"
 DURATION="${DURATION:?Set DURATION in days}"
 CASE_NAME="${CASE_NAME:?Set CASE_NAME}"
-IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.1.1}"
+IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.2}"
 if [[ -n "${MODEL_PLATFORM:-}" ]]; then
   PLATFORM="$MODEL_PLATFORM"
 else
