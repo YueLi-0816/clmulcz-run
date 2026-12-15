@@ -47,7 +47,7 @@ LCZ mode uses different model-specific inputs; it does not use the non-LCZ `c170
 - LCZ building-temperature stream: `raw_data/lcz-param2d/tbuildmax_simyr1980-2028_lcz_param2d_005degree.nc` (0.05°, generated from the surface file’s `T_BUILDING_MAX` values)
 - CLM 5.1 schema: `raw_data/templates/surfdata_1x1_clm51_schema.nc`
 
-For a requested point, the preparation script selects the nearest 0.05° LCZ surface cell resolves its `REGION_ID` parameter row, and writes its class fractions and parameters to `lcz_params.json`. `SourceMods/src.clm/clm_varpar.F90` sets ten urban levels to retain the source's ten urban material layers. Other LCZ-specific mapping and compatibility details are in [LCZ_WORKFLOW.md](LCZ_WORKFLOW.md).
+For a requested point, the preparation script selects the nearest 0.05° LCZ surface cell, resolves its `REGION_ID` parameter row, and writes its class fractions and parameters to `lcz_params.json`. It selects the corresponding `tbuildmax` grid cell and writes the ten LCZ temperature series for all 49 years to `work/<CASE_NAME>/clmuapp/usp/tbuildmax_point.nc`, retaining a 1×1 spatial grid. `run_lcz_single_point.sh` supplies that point file to the model. The script still sets `urbantvmapalgo='nn'`; model source, compset, and mapping algorithm are unchanged. `SourceMods/src.clm/clm_varpar.F90` sets ten urban levels to retain the source's ten urban material layers.
 
 ## Shared CLM 5.1 ancillary files
 
@@ -62,7 +62,7 @@ The 1.2 model image includes these reusable CIME inputs at `/p/scratch/CESMDATAR
 | `lnd/clm2/urbandata/CLM50_tbuildmax_Oleson_2016_0.9x1_ESMFmesh_cdf5_100621.nc` | Mesh paired with that standard stream. |
 | `atm/cam/chem/trop_mozart/emis/megan21_emis_factors_78pft_c20161108.nc` | MEGAN emission factors requested by the current CIME input list. |
 
-These files are shared by cases for this model version/configuration. They are not point-specific. The LCZ run additionally mounts its separate `tbuildmax` file listed above.
+These files are shared by cases for this model version/configuration. They are not point-specific. The LCZ source `tbuildmax` listed above is read during point preparation, which writes the selected cell to the job's `tbuildmax_point.nc`; CIME reads that point-level NetCDF.
 
 ## Point-specific ERA5-Land
 

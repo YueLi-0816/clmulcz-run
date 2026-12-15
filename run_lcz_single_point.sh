@@ -21,18 +21,16 @@ else
 fi
 PERSIST_ROOT="${MODEL_RUN_ROOT:-${SCRIPT_DIR}/work/${CASE_NAME}}"
 INPUT_DIR="${PERSIST_ROOT}/clmuapp/usp"
-RAW_DIR="${SCRIPT_DIR}/raw_data"
-TBUILDMAX="${RAW_DIR}/lcz-param2d/tbuildmax_simyr1980-2028_lcz_param2d_005degree.nc"
+ERA5_DIR="${SCRIPT_DIR}/raw_data/era5_data"
 CONTAINER_PYTHON=/opt/clmu/bin/python
 
 [[ "$CASE_NAME" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo 'Invalid CASE_NAME' >&2; exit 2; }
 [[ "$SIM_STARTDATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && (( DURATION >= 1 )) || {
   echo 'SIM_STARTDATE must be YYYY-MM-DD and DURATION must be positive.' >&2; exit 2;
 }
-for file in surfdata.nc domain.nc forcing.nc lcz_params.json; do
+for file in surfdata.nc tbuildmax_point.nc domain.nc forcing.nc lcz_params.json; do
   [[ -s "$INPUT_DIR/$file" ]] || { echo "Missing $INPUT_DIR/$file; run prepare_lcz_inputs.sh first." >&2; exit 2; }
 done
-[[ -s "$TBUILDMAX" ]] || { echo "Missing LCZ tbuildmax stream: $TBUILDMAX" >&2; exit 2; }
 
 mkdir -p "$PERSIST_ROOT"
 PERSIST_ROOT="$(cd "$PERSIST_ROOT" && pwd)"
@@ -84,7 +82,6 @@ docker run --rm --ulimit core=-1 --platform "$PLATFORM" \
   --mount "type=bind,src=${RUN_ROOT}/scripts,dst=/p/scripts" \
   --mount "type=bind,src=${RUN_ROOT}/clmuapp,dst=/p/clmuapp" \
   --mount "type=bind,src=${SCRIPT_DIR}/SourceMods,dst=/p/clmuapp/SourceMods,readonly" \
-  --mount "type=bind,src=${TBUILDMAX},dst=/p/tbuildmax_lcz.nc,readonly" \
   --env CASE_NAME="$CASE_NAME" --env RUN_TIMESTAMP="$STAMP" \
   --env SIM_STARTDATE="$SIM_STARTDATE" --env RUN_STARTDATE="$RUN_STARTDATE" \
   --env STOP_N="$STOP_N" --env POINT_LAT="$POINT_LAT" --env POINT_LON="$POINT_LON_360" \
@@ -149,7 +146,7 @@ urban_hac=${SQ}ON_WASTEHEAT${SQ}
  stream_year_last_urbantv=2028
  model_year_align_urbantv=1980
  urbantvmapalgo=${SQ}nn${SQ}
- stream_fldFileName_urbantv=${SQ}/p/tbuildmax_lcz.nc${SQ}
+ stream_fldFileName_urbantv=${SQ}${INPUT_ROOT}/tbuildmax_point.nc${SQ}
  urbantv_tintalgo=${SQ}linear${SQ}
 /
 EOF
@@ -261,7 +258,7 @@ PYRENAME
 HISTORY="$(find "$RUN_ROOT/Archive/lnd/hist" -maxdepth 1 -type f -name 'clm2.h1.*.nc' | sort | tail -n 1)"
 [[ -n "$HISTORY" ]] || { echo 'No landunit history output (clm2.h1) found.' >&2; exit 1; }
 
-ERA5_FILE="${RAW_DIR}/era5_data/${ERA5_BASENAME}"
+ERA5_FILE="${ERA5_DIR}/${ERA5_BASENAME}"
 if [[ ! -s "$ERA5_FILE" ]]; then
   printf 'Expected ERA5-Land file for this point and period is missing: %s\nRun prepare_lcz_inputs.sh first.\n' \
     "$ERA5_FILE" >&2
@@ -272,7 +269,7 @@ PLOT_DIR="$RUN_ROOT/Archive/plots/$STAMP"
 mkdir -p "$PLOT_DIR"
 docker run --rm --platform "$PLATFORM" \
   --mount "type=bind,src=${RUN_ROOT},dst=/work" \
-  --mount "type=bind,src=${RAW_DIR}/era5_data,dst=/forcing,readonly" \
+  --mount "type=bind,src=${ERA5_DIR},dst=/forcing,readonly" \
   --mount "type=bind,src=${SCRIPT_DIR}/plot_lcz_single_point.py,dst=/opt/clmu/scripts/plot_lcz_single_point.py,readonly" \
   --env MPLBACKEND=Agg --entrypoint "$CONTAINER_PYTHON" "$IMAGE" \
   /opt/clmu/scripts/plot_lcz_single_point.py \

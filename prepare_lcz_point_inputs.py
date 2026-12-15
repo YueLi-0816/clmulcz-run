@@ -222,6 +222,35 @@ def extract_surface(source_path: Path, schema_path: Path, legacy_path: Path,
         return params
 
 
+def extract_tbuildmax_point(source_path: str | Path, lat: float, lon: float,
+                            expected_lat: float, expected_lon: float,
+                            output: Path) -> dict[str, object]:
+    """Write the same nearest source cell CIME would map, retaining 1x1 grid dims."""
+    with xr.open_dataset(source_path) as src:
+        ydim, xdim = horizontal_dims(src)
+        i, j = nearest_grid_cell(src, lat, lon)
+        selected_lat = float(src['LATIXY'].isel({ydim: i, xdim: j}).values)
+        selected_lon = float(src['LONGXY'].isel({ydim: i, xdim: j}).values)
+        lon_delta = (selected_lon - expected_lon + 180.0) % 360.0 - 180.0
+        if not (np.isclose(selected_lat, expected_lat, atol=1e-4)
+                and np.isclose(lon_delta, 0.0, atol=1e-4)):
+            raise ValueError(
+                'The nearest tbuildmax cell does not match the LCZ surfdata cell: '
+                f'surfdata=({expected_lat}, {expected_lon}), '
+                f'tbuildmax=({selected_lat}, {selected_lon})'
+            )
+
+        point = src.isel({ydim: slice(i, i + 1), xdim: slice(j, j + 1)}).load()
+        output.parent.mkdir(parents=True, exist_ok=True)
+        point.to_netcdf(output)
+        return {
+            'latitude': selected_lat,
+            'longitude': selected_lon,
+            'latitude_index': i,
+            'longitude_index': j,
+        }
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument('--surfdata', type=Path, required=True)
@@ -243,6 +272,12 @@ def main() -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     info = extract_surface(args.surfdata, args.schema, args.legacy_template,
                            args.lat, args.lon, args.output_dir / 'surfdata.nc')
+    info['tbuildmax_source_grid_cell'] = extract_tbuildmax_point(
+        args.tbuildmax, args.lat, args.lon,
+        info['lcz_source_grid_cell']['latitude'],
+        info['lcz_source_grid_cell']['longitude'],
+        args.output_dir / 'tbuildmax_point.nc',
+    )
     (args.output_dir / 'lcz_params.json').write_text(json.dumps(info, indent=2) + '\n')
     make_domain(args.lat, args.lon, args.output_dir / 'domain.nc')
     start = date.fromisoformat(args.start_date)

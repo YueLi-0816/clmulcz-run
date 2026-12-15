@@ -40,7 +40,7 @@ bash ./run_point_simulation.sh
 ## What the wrapper runs
 
 - `LCZ=0`: `prepare_inputs.sh` then `run_single_point.sh`. This follows the old website's point-data behavior using the `c170724` CLM urban map, CLM soil map, and U-Surf parameters.
-- `LCZ=1`: `prepare_lcz_inputs.sh` then `run_lcz_single_point.sh`. This uses the LCZ-specific surface and building-temperature datasets in the current model image. It does not reproduce the old website's LCZ endpoint.
+- `LCZ=1`: `prepare_lcz_inputs.sh` then `run_lcz_single_point.sh`. Preparation selects the requested cell from both LCZ source grids and writes point-level `surfdata.nc` and `tbuildmax_point.nc`; CIME still uses the configured `urbantvmapalgo='nn'`. It does not reproduce the old website's LCZ endpoint.
 
 The preparation and plotting code uses the pinned Python environment inside the Docker image. The six shared CTSM/DATM ancillary files come from the 1.2 model image at `/p/scratch/CESMDATAROOT/inputdata`; the run scripts no longer mount or read them from `raw_data/ancillary/`. CDS credentials are read from `CDSAPI_RC` or `~/.cdsapirc`; they are mounted for the ERA5-Land request and are not included in the image. Point-specific source maps, templates, and LCZ inputs remain under `raw_data/`; their URLs and paths are in [INPUT_DATA_REFERENCE.md](INPUT_DATA_REFERENCE.md).
 
@@ -52,4 +52,4 @@ A case is stored under `work/<CASE_NAME>/`. Reusing a case name clears and regen
 - CIME build/run directories: `work/<CASE_NAME>/CaseOutputs/`
 - Archived history, logs, restart files and figures: `work/<CASE_NAME>/Archive/`
 
-LCZ-specific data mapping and compatibility assumptions are in [LCZ_WORKFLOW.md](LCZ_WORKFLOW.md).
+For LCZ mode, the Terminal workflow reads the source NetCDF files under `raw_data/lcz-param2d/`. It writes the selected `tbuildmax` cell as `work/<CASE_NAME>/clmuapp/usp/tbuildmax_point.nc` with its original time dimension and LCZ fields; the model still reads NetCDF and retains the same nearest-neighbor namelist setting. The AWS website workflow reads its Zarr sources directly from S3 before producing this point-level NetCDF.
