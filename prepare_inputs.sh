@@ -8,7 +8,7 @@ LON="${LON:?Set LON to the selected map longitude}"
 START_DATE="${START_DATE:?Set START_DATE to the requested simulation start date}"
 DURATION="${DURATION:?Set DURATION in days}"
 CASE_NAME="${CASE_NAME:?Use the same CASE_NAME for preparation and simulation}"
-IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.2}"
+IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.2.1}"
 if [[ -n "${MODEL_PLATFORM:-}" ]]; then
   IMAGE_PLATFORM="$MODEL_PLATFORM"
 else

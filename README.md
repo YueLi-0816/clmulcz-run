@@ -22,7 +22,7 @@ bash ./run_point_simulation.sh
 Optional variables:
 
 - `CASE_NAME`: base name for the case. The wrapper appends `-lcz` or `-nonlcz`. If omitted, it derives a name from the point and start date.
-- `MODEL_IMAGE`: defaults to `uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.2`.
+- `MODEL_IMAGE`: defaults to `uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.2.1`.
 - `MODEL_PLATFORM`: defaults to the Docker engine's native architecture. Set `linux/amd64` or `linux/arm64` to override it.
 
 For example:

@@ -33,12 +33,20 @@ def horizontal_dims(ds: xr.Dataset) -> tuple[str, str]:
     return dims[0], dims[1]
 
 
+def open_source(path: str | Path) -> xr.Dataset:
+    """Open a Zarr store or NetCDF source dataset."""
+    source = str(path)
+    if source.rstrip('/').endswith('.zarr'):
+        return xr.open_zarr(source, consolidated=True)
+    return xr.open_dataset(source)
+
+
 def nearest_grid_cell(ds: xr.Dataset, lat: float, lon: float) -> tuple[int, int]:
     """Select the nearest source cell, using 1-D coordinates when available."""
     ydim, xdim = horizontal_dims(ds)
-    lat_name = next((n for n in ('LAT', 'lat')
+    lat_name = next((n for n in ('latitude', 'LAT', 'lat')
                      if n in ds and ds[n].dims == (ydim,)), None)
-    lon_name = next((n for n in ('LON', 'lon')
+    lon_name = next((n for n in ('longitude', 'LON', 'lon')
                      if n in ds and ds[n].dims == (xdim,)), None)
     if lat_name and lon_name:
         lat_values = np.asarray(ds[lat_name].values, dtype=np.float64)
@@ -125,7 +133,7 @@ def copy_compatible_fields(target: xr.Dataset, source_cell: xr.Dataset) -> list[
 
 def extract_surface(source_path: Path, schema_path: Path, legacy_path: Path,
                     lat: float, lon: float, output: Path) -> dict:
-    with xr.open_dataset(source_path) as src, xr.open_dataset(schema_path) as schema_ds, \
+    with open_source(source_path) as src, xr.open_dataset(schema_path) as schema_ds, \
             xr.open_dataset(legacy_path) as legacy_ds:
         ydim, xdim = horizontal_dims(src)
         i, j = nearest_grid_cell(src, lat, lon)
@@ -226,7 +234,7 @@ def extract_tbuildmax_point(source_path: str | Path, lat: float, lon: float,
                             expected_lat: float, expected_lon: float,
                             output: Path) -> dict[str, object]:
     """Write the same nearest source cell CIME would map, retaining 1x1 grid dims."""
-    with xr.open_dataset(source_path) as src:
+    with open_source(source_path) as src:
         ydim, xdim = horizontal_dims(src)
         i, j = nearest_grid_cell(src, lat, lon)
         selected_lat = float(src['LATIXY'].isel({ydim: i, xdim: j}).values)
@@ -266,8 +274,11 @@ def main() -> None:
     args = p.parse_args()
     if args.duration < 1:
         p.error('--duration must be at least one day')
-    if not args.tbuildmax.is_file():
-        p.error(f'Missing LCZ urban-temperature stream: {args.tbuildmax}')
+    for label, path in (('LCZ surface source', args.surfdata),
+                        ('LCZ urban-temperature stream', args.tbuildmax)):
+        valid_zarr = path.is_dir() and (path / '.zgroup').is_file()
+        if not path.is_file() and not valid_zarr:
+            p.error(f'Missing {label} (expected a NetCDF file or Zarr store): {path}')
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     info = extract_surface(args.surfdata, args.schema, args.legacy_template,

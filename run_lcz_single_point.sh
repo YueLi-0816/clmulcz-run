@@ -8,7 +8,7 @@ SIM_STARTDATE="${SIM_STARTDATE:?Set SIM_STARTDATE (YYYY-MM-DD)}"
 DURATION="${DURATION:?Set DURATION in days}"
 POINT_LAT="${POINT_LAT:?Set POINT_LAT}"
 POINT_LON="${POINT_LON:?Set POINT_LON}"
-IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.2}"
+IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.2.1}"
 if [[ -n "${MODEL_PLATFORM:-}" ]]; then
   PLATFORM="$MODEL_PLATFORM"
 else

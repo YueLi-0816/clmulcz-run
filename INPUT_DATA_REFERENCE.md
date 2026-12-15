@@ -47,6 +47,8 @@ LCZ mode uses different model-specific inputs; it does not use the non-LCZ `c170
 - LCZ building-temperature stream: `raw_data/lcz-param2d/tbuildmax_simyr1980-2028_lcz_param2d_005degree.nc` (0.05°, generated from the surface file’s `T_BUILDING_MAX` values)
 - CLM 5.1 schema: `raw_data/templates/surfdata_1x1_clm51_schema.nc`
 
+For AWS upload, sibling Zarr v2 stores are created as `urban_built_lcz-hybrid_75pct_param2d-usurf_005degree.zarr/` and `tbuildmax_simyr1980-2028_lcz_param2d_005degree.zarr/`. The surface store uses `latitude` and `longitude` for the 1-D geographic coordinates to avoid `LAT`/`lat` and `LON`/`lon` filename collisions on case-insensitive macOS filesystems; coordinate values and grid dimensions are unchanged. Website preparation accepts these normalized coordinate names. Terminal preparation continues to use the original NetCDF sources.
+
 For a requested point, the preparation script selects the nearest 0.05° LCZ surface cell, resolves its `REGION_ID` parameter row, and writes its class fractions and parameters to `lcz_params.json`. It selects the corresponding `tbuildmax` grid cell and writes the ten LCZ temperature series for all 49 years to `work/<CASE_NAME>/clmuapp/usp/tbuildmax_point.nc`, retaining a 1×1 spatial grid. `run_lcz_single_point.sh` supplies that point file to the model. The script still sets `urbantvmapalgo='nn'`; model source, compset, and mapping algorithm are unchanged. `SourceMods/src.clm/clm_varpar.F90` sets ten urban levels to retain the source's ten urban material layers.
 
 ## Shared CLM 5.1 ancillary files

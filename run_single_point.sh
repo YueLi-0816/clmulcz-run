@@ -24,7 +24,7 @@ sync_run_root_back() {
 }
 trap sync_run_root_back EXIT
 INPUT_DIR="${RUN_ROOT}/clmuapp/usp"
-IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.2}"
+IMAGE="${MODEL_IMAGE:-uceslim/clmulcz-image:ctsm5.1.dev166-lcz-1.2.1}"
 if [[ -n "${MODEL_PLATFORM:-}" ]]; then
   IMAGE_PLATFORM="$MODEL_PLATFORM"
 else
